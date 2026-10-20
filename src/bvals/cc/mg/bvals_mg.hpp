@@ -69,13 +69,13 @@ class MGBoundaryValues : public BoundaryBase {
 #endif
 
   int LoadMultigridBoundaryBufferSameLevel(Real *buf, const NeighborBlock& nb,
-                                           bool folddata, bool fcoeff);
+                                           bool folddata, bool fcoeff, bool frestrict);
   int LoadMultigridBoundaryBufferToCoarser(Real *buf, const NeighborBlock& nb,
                                            bool folddata, bool fcoeff);
   int LoadMultigridBoundaryBufferToFiner(Real *buf, const NeighborBlock& nb,
                                          bool folddata, bool fcoeff);
   void SetMultigridBoundarySameLevel(const Real *buf, const NeighborBlock& nb,
-                                     bool folddata, bool fcoeff);
+                                     bool folddata, bool fcoeff, bool frestrict);
   void SetMultigridBoundaryFromCoarser(const Real *buf, const NeighborBlock& nb,
                                        bool folddata, bool fcoeff);
   void SetMultigridBoundaryFromFiner(const Real *buf, const NeighborBlock& nb,

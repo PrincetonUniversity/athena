@@ -451,10 +451,12 @@ void MGBoundaryValues::StartReceivingMultigrid(BoundaryQuantity type, bool foldd
         && nb.ni.type != NeighborConnect::face) continue;
       int size = 0;
       if (nb.snb.level == loc.level) { // same
+        bool frestrict = (type != BoundaryQuantity::mg_faceonly
+                       || nb.ni.type != NeighborConnect::face);
         if (nb.ni.type == NeighborConnect::face) size = SQR(nc)*ngh;
         else if (nb.ni.type == NeighborConnect::edge) size = nc*ngh*ngh;
         else if (nb.ni.type == NeighborConnect::corner) size = ngh*ngh*ngh;
-        if (pmy_mg_->pmy_driver_->nreflevel_ > 0) {
+        if (pmy_mg_->pmy_driver_->nreflevel_ > 0 && frestrict) {
           if (nb.ni.type == NeighborConnect::face) size += SQR(nc/2)*ngh;
           else if (nb.ni.type == NeighborConnect::edge) size += nc/2*ngh*ngh;
           else if (nb.ni.type == NeighborConnect::corner) size += ngh*ngh*ngh;
@@ -504,11 +506,11 @@ void MGBoundaryValues::ClearBoundaryMultigrid(BoundaryQuantity type) {
 
 //----------------------------------------------------------------------------------------
 //! \fn int MGBoundaryValues::LoadMultigridBoundaryBufferSameLevel(Real *buf,
-//!                               const NeighborBlock& nb, bool folddata, bool fcoeff)
+//!                   const NeighborBlock& nb, bool folddata, bool fcoeff, bool frestrict)
 //! \brief Set Multigrid boundary buffers for sending to a block on the same level
 
 int MGBoundaryValues::LoadMultigridBoundaryBufferSameLevel(Real *buf,
-                                   const NeighborBlock& nb, bool folddata, bool fcoeff) {
+              const NeighborBlock& nb, bool folddata, bool fcoeff, bool frestrict) {
   int nc = pmy_mg_->GetCurrentNumberOfCells();
   int ngh = pmy_mg_->ngh_, nvar = pmy_mg_->nvar_;
   int fs = ngh, fe = fs + nc - 1;
@@ -533,7 +535,7 @@ int MGBoundaryValues::LoadMultigridBoundaryBufferSameLevel(Real *buf,
   if (folddata)
     BufferUtility::PackData(old, buf, 0, nvar-1, si, ei, sj, ej, sk, ek, p);
 
-  if (pmy_mg_->pmy_driver_->nreflevel_ > 0) {
+  if (pmy_mg_->pmy_driver_->nreflevel_ > 0 && frestrict) {
     int cn = ngh - 1, fs = ngh, cs = ngh, fe = fs + nc - 1, ce = cs + nc/2 - 1;
     si = (nb.ni.ox1 > 0) ? (ce - cn) : cs;
     ei = (nb.ni.ox1 < 0) ? (cs + cn) : ce;
@@ -737,8 +739,10 @@ bool MGBoundaryValues::SendMultigridBoundaryBuffers(BoundaryQuantity type,
       }
     }
     if (nb.snb.level == loc.level) {
+      bool frestrict = (type != BoundaryQuantity::mg_faceonly
+                     || nb.ni.type != NeighborConnect::face);
       ssize = LoadMultigridBoundaryBufferSameLevel(bdata_[bcolor_].send[nb.bufid],
-                                                   nb, folddata, fcoeff);
+                                                   nb, folddata, fcoeff, frestrict);
     } else if (nb.snb.level < loc.level) {
       if (type == BoundaryQuantity::mg_faceonly)
         ssize = LoadMultigridBoundaryBufferToCoarserFluxCons(
@@ -776,11 +780,11 @@ bool MGBoundaryValues::SendMultigridBoundaryBuffers(BoundaryQuantity type,
 
 //----------------------------------------------------------------------------------------
 //! \fn void MGBoundaryValues::SetMultigridBoundarySameLevel(const Real *buf,
-//!                               const NeighborBlock& nb, bool folddata, bool fcoeff)
+//!          const NeighborBlock& nb, bool folddata, bool fcoeff, bool frestrict)
 //! \brief Set Multigrid boundary received from a block on the same level
 
 void MGBoundaryValues::SetMultigridBoundarySameLevel(const Real *buf,
-                                   const NeighborBlock& nb, bool folddata, bool fcoeff) {
+               const NeighborBlock& nb, bool folddata, bool fcoeff, bool frestrict) {
   int nc = pmy_mg_->GetCurrentNumberOfCells();
   int ngh = pmy_mg_->ngh_, nvar = pmy_mg_->nvar_;
   int si, sj, sk, ei, ej, ek;
@@ -809,7 +813,7 @@ void MGBoundaryValues::SetMultigridBoundarySameLevel(const Real *buf,
   if (folddata)
     BufferUtility::UnpackData(buf, old, 0, nvar-1, si, ei, sj, ej, sk, ek, p);
 
-  if (pmy_mg_->pmy_driver_->nreflevel_ > 0) {
+  if (pmy_mg_->pmy_driver_->nreflevel_ > 0 && frestrict) {
     int cng = ngh;
     int cs = cng, ce = cng + nc/2 -1;
 
@@ -993,7 +997,10 @@ bool MGBoundaryValues::ReceiveMultigridBoundaryBuffers(BoundaryQuantity type,
 #endif
     }
     if (nb.snb.level == loc.level) {
-      SetMultigridBoundarySameLevel(bdata_[bcolor_].recv[nb.bufid], nb, folddata, false);
+      bool frestrict = (type != BoundaryQuantity::mg_faceonly
+                     || nb.ni.type != NeighborConnect::face);
+      SetMultigridBoundarySameLevel(bdata_[bcolor_].recv[nb.bufid], nb,
+                                    folddata, false, frestrict);
     } else if (nb.snb.level < loc.level) {
       if (type == BoundaryQuantity::mg_faceonly)
         SetMultigridBoundaryFromCoarserFluxCons(bdata_[bcolor_].recv[nb.bufid], nb);
@@ -1026,7 +1033,7 @@ void MGBoundaryValues::ReceiveMultigridCoefficientBoundaryBuffers() {
       MPI_Wait(&(bdata_[bcolor_].req_recv[nb.bufid]),MPI_STATUS_IGNORE);
 #endif
     if (nb.snb.level == loc.level)
-      SetMultigridBoundarySameLevel(bdata_[bcolor_].recv[nb.bufid], nb, false, true);
+      SetMultigridBoundarySameLevel(bdata_[bcolor_].recv[nb.bufid], nb, false, true, true);
     else if (nb.snb.level < loc.level)
       SetMultigridBoundaryFromCoarser(bdata_[bcolor_].recv[nb.bufid], nb, false, true);
     else
