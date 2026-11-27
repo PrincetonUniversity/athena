@@ -328,6 +328,8 @@ ChemNetwork::ChemNetwork(MeshBlock *pmb, ParameterInput *pin) {
   is_H2_rovib_cooling_ = pin->GetOrAddBoolean("chemistry", "isH2RVcooling", true);
   // H2 formation rate on grains
   is_kgrH2_const_ = pin->GetOrAddBoolean("chemistry", "is_kgrH2_const", false);
+  // turn off energy evolution: Edot() returns 0
+  is_Edot_zero_ = pin->GetOrAddBoolean("chemistry", "is_Edot_zero", false);
   // temperature above or below which heating and cooling is turned off
   Real inf = std::numeric_limits<Real>::infinity();
   temp_max_heat_ = pin->GetOrAddReal("chemistry", "temp_max_heat", inf);
@@ -566,12 +568,12 @@ void ChemNetwork::RHS(const Real t, const Real y[NSPECIES], const Real ED,
 //! all input/output variables are in code units (ED is the energy density)
 
 Real ChemNetwork::Edot(const Real t, const Real y[NSPECIES], const Real ED) {
-  // energy per hydrogen atom
-  Real E_ergs = ED * pmy_mb_->pmy_mesh->punit->code_energydensity_cgs / nH_;
-  // isothermal
-  if (!NON_BAROTROPIC_EOS) {
+  // isothermal or energy evolution turned off by is_Edot_zero
+  if (!NON_BAROTROPIC_EOS || is_Edot_zero_) {
     return 0;
   }
+  // energy per hydrogen atom
+  Real E_ergs = ED * pmy_mb_->pmy_mesh->punit->code_energydensity_cgs / nH_;
 
   Real T = 0.;
   Real dEdt = 0.;

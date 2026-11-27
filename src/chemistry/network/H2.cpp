@@ -58,6 +58,8 @@ ChemNetwork::ChemNetwork(MeshBlock *pmb, ParameterInput *pin) {
   kcr_ = xi_cr_ * 3.;
   // set Cv: constant or H2 abundance dependent
   is_const_Cv = pin->GetOrAddBoolean("problem", "is_const_Cv", true);
+  // turn off energy evolution: Edot() returns 0
+  is_Edot_zero_ = pin->GetOrAddBoolean("chemistry", "is_Edot_zero", false);
 }
 
 //----------------------------------------------------------------------------------------
@@ -112,8 +114,8 @@ void ChemNetwork::RHS(const Real t, const Real *y, const Real ED, Real *ydot) {
 //! all input/output variables are in code units (ED is the energy density)
 
 Real ChemNetwork::Edot(const Real t, const Real *y, const Real ED) {
-  // isothermal
-  if (!NON_BAROTROPIC_EOS) {
+  // isothermal or energy evolution turned off by is_Edot_zero
+  if (!NON_BAROTROPIC_EOS || is_Edot_zero_) {
     return 0;
   }
   const Real x_He = 0.1;

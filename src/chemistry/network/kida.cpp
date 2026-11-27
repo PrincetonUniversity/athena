@@ -111,6 +111,8 @@ ChemNetwork::ChemNetwork(MeshBlock *pmb, ParameterInput *pin) :
   // whether to cap temperature if the reaction is outside of the temperature range
   // only for 2 body reactions
   is_Tcap_2body_ = pin->GetOrAddBoolean("chemistry", "is_Tcap_2body", false);
+  // turn off energy evolution: Edot() returns 0
+  is_Edot_zero_ = pin->GetOrAddBoolean("chemistry", "is_Edot_zero", false);
   // minimum temperature for reaction rates, also applied to energy equation
   temp_min_rates_ = pin->GetOrAddReal("chemistry", "temp_min_rates", 1.);
   // minimum temperature below which cooling is turned off
@@ -539,12 +541,12 @@ void ChemNetwork::RHS(const Real t, const Real *y, const Real ED,
 //! all input/output variables are in code units (ED is the energy density)
 
 Real ChemNetwork::Edot(const Real t, const Real *y, const Real ED) {
-  // ernergy per hydrogen atom
-  Real E_ergs = ED * pmy_mb_->pmy_mesh->punit->code_energydensity_cgs / nH_;
-  // isothermal
-  if (!NON_BAROTROPIC_EOS) {
+  // isothermal or energy evolution turned off by is_Edot_zero
+  if (!NON_BAROTROPIC_EOS || is_Edot_zero_) {
     return 0;
   }
+  // ernergy per hydrogen atom
+  Real E_ergs = ED * pmy_mb_->pmy_mesh->punit->code_energydensity_cgs / nH_;
   Real T = 0.;
   Real dEdt = 0.;
   Real y0[NSPECIES];

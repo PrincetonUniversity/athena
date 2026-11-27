@@ -77,6 +77,8 @@ class ChemNetwork : public NetworkWrapper {
   bool is_cr_shielding_;
   // H2 formation rate on grains
   bool is_kgrH2_const_;
+  // turn off energy evolution: Edot() returns 0
+  bool is_Edot_zero_;
   // parameters of the netowork
   Real zd_; // dust metallicity relative to solar
   Real zg_; // gas metallicity relative to solar

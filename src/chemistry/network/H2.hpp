@@ -62,5 +62,6 @@ class ChemNetwork : public NetworkWrapper {
   Real xi_cr_; // primary CRIR in s-1 H-1, read from input file, default 2e-16.
   Real kcr_;   // CRIR for H2 = 3*xi_cr_
   Real nH_;    // density, updated at InitializeNextStep from hydro variable
+  bool is_Edot_zero_; // if true, Edot() always returns 0
 };
 #endif // CHEMISTRY_NETWORK_H2_HPP_

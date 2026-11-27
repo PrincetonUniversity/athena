@@ -152,6 +152,8 @@ ChemNetwork::ChemNetwork(MeshBlock *pmb, ParameterInput *pin) {
   mu_ = pin->GetReal("problem", "mu");
   muH_ = pin->GetReal("problem", "muH");
   gamma_ = pin->GetReal("hydro", "gamma");
+  // turn off energy evolution: Edot() returns 0
+  is_Edot_zero_ = pin->GetOrAddBoolean("chemistry", "is_Edot_zero", false);
 
   // initialize rates to zero
   for (int i=0; i<n_2body_; i++) {
@@ -419,6 +421,10 @@ void ChemNetwork::InitializeNextStep(const int k, const int j, const int i) {
 
 
 Real ChemNetwork::Edot(const Real t, const Real *y, const Real ED) {
+  // isothermal or energy evolution turned off by is_Edot_zero
+  if (!NON_BAROTROPIC_EOS || is_Edot_zero_) {
+    return 0;
+  }
   // function of evolution of energy
   // return dEdt;
   Real LH2; // Define H2 Cooling Term

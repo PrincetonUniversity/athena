@@ -61,6 +61,7 @@ class ChemNetwork : public NetworkWrapper {
   Real mu_; // mean molecular weight, assume to be constant
   Real muH_; // convert mass density to number density of H neuclei
   Real gamma_; // adiabatic index
+  bool is_Edot_zero_; // if true, Edot() always returns 0
   std::array<std::string, NSCALARS+ngs_> species_names_all_;
 
   Real nH_;   // hydrogen nuclei number denisty, updated at InitializeNextStep

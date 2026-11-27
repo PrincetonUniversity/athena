@@ -66,6 +66,8 @@ class ChemNetwork : public NetworkWrapper {
   // whether to cap temperature if the reaction is outside of the temperature range
   // only for 2body reactions. Default is false, which means extrapolation
   bool is_Tcap_2body_;
+  // turn off energy evolution: Edot() returns 0
+  bool is_Edot_zero_;
   // whether to fix dust metallicity for implicit grain assisted
   // reactions (opposed to reading from the initial grain abundance from the
   // input file)
