@@ -1,0 +1,65 @@
+<comment>
+problem   = fixed external field of a line current, applied by an operator-split step
+reference =
+configure = -b --prob=external_field_split --flux=hlld
+
+<job>
+problem_id = ExtField   # problem ID: basename of output filenames
+
+<output1>
+file_type  = hst        # History data dump
+dt         = 0.01       # time increment between outputs
+data_format = %.16e     # full precision: tot-E is mostly thermal energy
+
+<output2>
+file_type  = vtk        # VTK data dump
+variable   = prim       # variables to be output
+dt         = 0.1        # time increment between outputs
+
+<time>
+cfl_number = 0.4        # The Courant, Friedrichs, & Lewy (CFL) Number
+nlim       = -1         # cycle limit
+tlim       = 0.4        # time limit
+integrator = vl2        # time integration algorithm
+xorder     = 2          # order of spatial reconstruction
+ncycle_out = 10         # interval for stdout summary info
+
+<mesh>
+nx1        = 96         # Number of zones in X1-direction
+x1min      = -1.5       # minimum value of X1
+x1max      = 1.5        # maximum value of X1
+ix1_bc     = outflow    # inner-X1 boundary flag (not periodic: B0 is not periodic)
+ox1_bc     = outflow    # outer-X1 boundary flag
+
+nx2        = 96         # Number of zones in X2-direction
+x2min      = -1.5       # minimum value of X2
+x2max      = 1.5        # maximum value of X2
+ix2_bc     = outflow    # inner-X2 boundary flag
+ox2_bc     = outflow    # outer-X2 boundary flag
+
+nx3        = 1          # Number of zones in X3-direction
+x3min      = -0.5       # minimum value of X3
+x3max      = 0.5        # maximum value of X3
+ix3_bc     = periodic   # inner-X3 boundary flag (B0 does not depend on x3)
+ox3_bc     = periodic   # outer-X3 boundary flag
+
+<meshblock>
+nx1        = 96         # Number of zones per MeshBlock in X1-direction
+nx2        = 96         # Number of zones per MeshBlock in X2-direction
+nx3        = 1          # Number of zones per MeshBlock in X3-direction
+
+<hydro>
+gamma      = 1.666666666666667  # gamma = C_p/C_v
+
+<problem>
+split      = strang     # induction_force, force_induction (first order), or strang
+f0         = 0.3        # external field B_phi = f0/R outside the core
+rcore      = 0.15       # core radius (uniform current inside)
+d0         = 1.0        # density
+p0         = 0.6        # pressure (sound speed 1)
+seed_v1    = 0.1        # Gaussian velocity perturbation: amplitude along x1
+seed_v2    = 0.0        # amplitude along x2
+seed_v3    = 0.0        # amplitude along x3
+seed_x1    = 0.3        # center x1
+seed_x2    = 0.0        # center x2
+seed_width = 0.1        # width
