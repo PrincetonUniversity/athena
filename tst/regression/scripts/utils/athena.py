@@ -26,6 +26,14 @@ def configure(*args, **kwargs):
     try:
         pybin = sys.executable if sys.executable is not None else 'python'
         configure_command = [pybin, 'configure.py']
+        # configure.py keeps only the last --cflag, so merge any --cflag given via
+        # run_tests.py --config into the test's own --cflag instead of overriding it
+        config_args = []
+        for arg in global_config_args:
+            if arg.startswith('--cflag=') and kwargs.get('cflag'):
+                kwargs['cflag'] += ' ' + arg[len('--cflag='):]
+            else:
+                config_args.append(arg)
         for arg in args:
             configure_command.append('-{0}'.format(arg))
         for key, val in kwargs.items():
@@ -35,10 +43,10 @@ def configure(*args, **kwargs):
             configure_command.append('-coverage')
         out_log = LogPipe('athena.configure', logging.INFO)
         err_log = LogPipe('athena.configure', logging.ERROR)
-        cmd = ' '.join(['Executing: '] + configure_command + global_config_args)
+        cmd = ' '.join(['Executing: '] + configure_command + config_args)
         logging.getLogger('athena.configure').debug(cmd)
         try:
-            subprocess.check_call(configure_command + global_config_args,
+            subprocess.check_call(configure_command + config_args,
                                   stdout=out_log, stderr=err_log)
         except subprocess.CalledProcessError as err:
             raise AthenaError('Return code {0} from command \'{1}\''
