@@ -136,7 +136,9 @@ void ChemNetwork::UpdateRatesSpecial(const Real y[NSCALARS], const Real E) {
     k10h = 1.3e-9 * std::exp(-53300.0 / T);
     ncrH = std::pow(10, (3.0 - 0.416 * logT4 - 0.327 * logT4*logT4));
     ncrH2 = std::pow(10, (4.845 - 1.3 * logT4 + 1.62 * logT4*logT4));
-    div_ncr = y_H/ncrH + y_H2/ncrH2;
+    // Glover & Mac Low (2007) eq. 27 counts H2 by H nuclei (their x_H2 = 2 n_H2/n);
+    // y_H2 is n_H2/n_H, so the H2 term carries a factor 2
+    div_ncr = y_H/ncrH + 2.0*y_H2/ncrH2;
     if (div_ncr < small) {
       ncr = 1./ small;
     } else {
