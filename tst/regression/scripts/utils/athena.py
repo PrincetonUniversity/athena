@@ -26,6 +26,20 @@ def configure(*args, **kwargs):
     try:
         pybin = sys.executable if sys.executable is not None else 'python'
         configure_command = [pybin, 'configure.py']
+        # configure.py keeps only the last --cflag, so merge every --cflag given via
+        # run_tests.py --config (as --cflag=X or as --cflag followed by X) into the
+        # test's own --cflag instead of letting it override the test-specific flags
+        cflags = [kwargs['cflag']] if kwargs.get('cflag') else []
+        config_args = []
+        config_iter = iter(global_config_args)
+        for arg in config_iter:
+            if arg == '--cflag':
+                cflags.append(next(config_iter, ''))
+            elif arg.startswith('--cflag='):
+                cflags.append(arg[len('--cflag='):])
+            else:
+                config_args.append(arg)
+        kwargs['cflag'] = ' '.join(flag for flag in cflags if flag)
         for arg in args:
             configure_command.append('-{0}'.format(arg))
         for key, val in kwargs.items():
@@ -35,10 +49,10 @@ def configure(*args, **kwargs):
             configure_command.append('-coverage')
         out_log = LogPipe('athena.configure', logging.INFO)
         err_log = LogPipe('athena.configure', logging.ERROR)
-        cmd = ' '.join(['Executing: '] + configure_command + global_config_args)
+        cmd = ' '.join(['Executing: '] + configure_command + config_args)
         logging.getLogger('athena.configure').debug(cmd)
         try:
-            subprocess.check_call(configure_command + global_config_args,
+            subprocess.check_call(configure_command + config_args,
                                   stdout=out_log, stderr=err_log)
         except subprocess.CalledProcessError as err:
             raise AthenaError('Return code {0} from command \'{1}\''
