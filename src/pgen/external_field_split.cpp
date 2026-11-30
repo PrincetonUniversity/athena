@@ -46,9 +46,19 @@
 //!     center, and width of a Gaussian velocity perturbation that starts the evolution.
 //!
 //! The main time step only sees b, so a user time step limit adds the fast speed of the
-//! full field b + B0. The x1 and x2 boundaries must not be periodic, since B0 is not.
-//! The split step changes the active cells and faces; the ghost zones are refreshed by
-//! the boundary exchange of the next step.
+//! full field b + B0. The split step changes the active cells and faces of each
+//! MeshBlock; Mesh::UserWorkInLoop() then exchanges the ghost zones and reapplies the
+//! physical boundary conditions, so that the next step starts from a consistent state.
+//!
+//! Limits, checked at startup:
+//!   - the x1 and x2 boundaries must not be periodic, since B0 is not;
+//!   - the grid must be uniform (x1rat = x2rat = x3rat = 1): only then is the force the
+//!     adjoint of the induction term;
+//!   - no mesh refinement: the split step has no coarse/fine EMF correction;
+//!   - no runtime load balancing (loadbalancing/balancer = default): the energy sums in
+//!     ruser_meshblock_data are not carried when a MeshBlock moves;
+//!   - time/xorder up to 3: the ghost-zone refresh uses the second-order conversion to
+//!     primitive variables.
 //========================================================================================
 
 // C headers
@@ -61,10 +71,12 @@
 #include <sstream>    // stringstream
 #include <stdexcept>  // runtime_error
 #include <string>     // string
+#include <vector>     // vector
 
 // Athena++ headers
 #include "../athena.hpp"
 #include "../athena_arrays.hpp"
+#include "../bvals/bvals.hpp"
 #include "../coordinates/coordinates.hpp"
 #include "../eos/eos.hpp"
 #include "../field/field.hpp"
@@ -127,6 +139,33 @@ void Mesh::InitUserMeshData(ParameterInput *pin) {
           << "is not periodic in x1 and x2" << std::endl;
       ATHENA_ERROR(msg);
     }
+  }
+  const char *rat_names[3] = {"x1rat", "x2rat", "x3rat"};
+  for (int n=0; n<3; ++n) {
+    if (pin->GetOrAddReal("mesh", rat_names[n], 1.0) != 1.0) {
+      msg << "### FATAL ERROR in external_field_split.cpp ProblemGenerator" << std::endl
+          << "mesh/" << rat_names[n] << " must be 1: the force is the adjoint of the "
+          << "induction term only on a uniform grid" << std::endl;
+      ATHENA_ERROR(msg);
+    }
+  }
+  if (multilevel) {
+    msg << "### FATAL ERROR in external_field_split.cpp ProblemGenerator" << std::endl
+        << "Mesh refinement is not supported: the split step has no coarse/fine EMF "
+        << "correction" << std::endl;
+    ATHENA_ERROR(msg);
+  }
+  if (pin->GetOrAddString("time", "xorder", "2") == "4") {
+    msg << "### FATAL ERROR in external_field_split.cpp ProblemGenerator" << std::endl
+        << "time/xorder = 4 is not supported: the ghost-zone refresh after the split "
+        << "step uses the second-order conversion to primitive variables" << std::endl;
+    ATHENA_ERROR(msg);
+  }
+  if (pin->GetOrAddString("loadbalancing", "balancer", "default") != "default") {
+    msg << "### FATAL ERROR in external_field_split.cpp ProblemGenerator" << std::endl
+        << "loadbalancing/balancer must be default: the energy sums in "
+        << "ruser_meshblock_data are not carried when a MeshBlock moves" << std::endl;
+    ATHENA_ERROR(msg);
   }
 
   f0 = pin->GetReal("problem", "f0");
@@ -328,6 +367,64 @@ void MeshBlock::UserWorkInLoop() {
   }
   ruser_meshblock_data[0](0) += de_cell;
   ruser_meshblock_data[0](1) += e_face_new - e_face_old;
+  return;
+}
+
+//========================================================================================
+//! \fn void Mesh::UserWorkInLoop()
+//! \brief Refreshes the ghost zones after the split step of all MeshBlocks.
+//!
+//! The split step changes the active cells and faces after the last boundary exchange
+//! of the step. Without a new exchange, the first stage of the next step would combine
+//! updated active cells with ghost cells from before the split step, so that the two
+//! MeshBlocks sharing a face would compute different fluxes there. This exchanges the
+//! conserved variables and the face-centered field, recomputes the primitive variables
+//! and the cell-centered field, and reapplies the physical boundary conditions, as the
+//! end of each stage of the time integrator does.
+//========================================================================================
+
+void Mesh::UserWorkInLoop() {
+  // only the hydro and field variables change in the split step, so only they are
+  // exchanged (receives posted for other variables would never be matched)
+  for (int nb=0; nb<nblocal; ++nb) {
+    MeshBlock *pmb = my_blocks(nb);
+    std::vector<BoundaryVariable *> bvars{&pmb->phydro->hbvar, &pmb->pfield->fbvar};
+    pmb->pbval->StartReceivingSubset(BoundaryCommSubset::mesh_init, bvars);
+  }
+  for (int nb=0; nb<nblocal; ++nb) {
+    MeshBlock *pmb = my_blocks(nb);
+    pmb->phydro->hbvar.SwapHydroQuantity(pmb->phydro->u, HydroBoundaryQuantity::cons);
+    pmb->phydro->hbvar.SendBoundaryBuffers();
+    pmb->pfield->fbvar.SendBoundaryBuffers();
+  }
+  for (int nb=0; nb<nblocal; ++nb) {
+    MeshBlock *pmb = my_blocks(nb);
+    std::vector<BoundaryVariable *> bvars{&pmb->phydro->hbvar, &pmb->pfield->fbvar};
+    pmb->phydro->hbvar.ReceiveAndSetBoundariesWithWait();
+    pmb->pfield->fbvar.ReceiveAndSetBoundariesWithWait();
+    pmb->pbval->ClearBoundarySubset(BoundaryCommSubset::mesh_init, bvars);
+  }
+  for (int nb=0; nb<nblocal; ++nb) {
+    MeshBlock *pmb = my_blocks(nb);
+    BoundaryValues *pbval = pmb->pbval;
+    Hydro *ph = pmb->phydro;
+    Field *pf = pmb->pfield;
+    // active cells, and the ghost cells that hold neighbor data
+    int il = pmb->is, iu = pmb->ie, jl = pmb->js, ju = pmb->je,
+        kl = pmb->ks, ku = pmb->ke;
+    if (pbval->nblevel[1][1][0] != -1) il -= NGHOST;
+    if (pbval->nblevel[1][1][2] != -1) iu += NGHOST;
+    if (pbval->nblevel[1][0][1] != -1) jl -= NGHOST;
+    if (pbval->nblevel[1][2][1] != -1) ju += NGHOST;
+    if (pmb->block_size.nx3 > 1) {
+      if (pbval->nblevel[0][1][1] != -1) kl -= NGHOST;
+      if (pbval->nblevel[2][1][1] != -1) ku += NGHOST;
+    }
+    pmb->peos->ConservedToPrimitive(ph->u, ph->w1, pf->b, ph->w, pf->bcc, pmb->pcoord,
+                                    il, iu, jl, ju, kl, ku);
+    ph->hbvar.SwapHydroQuantity(ph->w, HydroBoundaryQuantity::prim);
+    pbval->ApplyPhysicalBoundaries(time + dt, dt, pbval->bvars_main_int);
+  }
   return;
 }
 

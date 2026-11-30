@@ -14,6 +14,9 @@
 # 3. The change of the total energy (tot-E) equals the energy recorded by the split step
 #    (dE_split), to round-off, since nothing crosses the boundaries.
 # 4. div(b) stays at round-off.
+# 5. The first-order (induction_force) run on 16 MeshBlocks gives the same history as on
+#    one MeshBlock: the split step uses the ghost zones consistently, and the ghost zones
+#    are refreshed after it.
 
 # Modules
 import logging
@@ -38,6 +41,12 @@ _min_rate = {1: 0.8, 2: 1.8}  # smallest convergence rate of the error with dt
 _tol_book = 1.0e-6        # |change of tot-E - dE_split|
 _tol_divb = 1.0e-12       # max |div b|*dx relative to max |b|
 
+# 16 MeshBlocks (24 x 24 cells each) against one, and the history columns compared
+_meshblock_nx = 24
+_tol_blocks = 1.0e-11     # largest relative difference of a compared column
+_block_columns = ['mass', '1-mom', '1-KE', '2-KE', 'tot-E', '1-ME', '2-ME', 'dE_split',
+                  'dE_split_face', 'b_max']
+
 
 # Prepare Athena++
 def prepare(**kwargs):
@@ -56,6 +65,13 @@ def run(**kwargs):
                          'time/cfl_number=' + repr(cfl),
                          'output2/dt=-1']
             athena.run(_input, arguments)
+    arguments = ['job/problem_id=EFS_induction_force_blocks',
+                 'problem/split=induction_force',
+                 'time/cfl_number=' + repr(_cfl_numbers[0]),
+                 'output2/dt=-1',
+                 'meshblock/nx1=' + repr(_meshblock_nx),
+                 'meshblock/nx2=' + repr(_meshblock_nx)]
+    athena.run(_input, arguments)
 
 
 # Analyze outputs
@@ -106,4 +122,17 @@ def analyze():
             logger.warning('{}: the energy error converges at the rate {:.2f}, slower '
                            'than {}'.format(split, rate, _min_rate[order]))
             analyze_status = False
+
+    one = athena_read.hst('bin/EFS_induction_force_{}.hst'.format(_cfl_numbers[0]))
+    many = athena_read.hst('bin/EFS_induction_force_blocks.hst')
+    worst = 0.0
+    for column in _block_columns:
+        scale = max(np.max(np.abs(one[column])), np.max(np.abs(many[column])))
+        worst = max(worst, np.max(np.abs(one[column] - many[column]))/scale)
+    logger.info('induction_force on 16 MeshBlocks: largest relative difference to one '
+                'MeshBlock {:.2e} (tolerance {:.1e})'.format(worst, _tol_blocks))
+    if not worst <= _tol_blocks:
+        logger.warning('induction_force: the history depends on the MeshBlock layout '
+                       '({:.2e})'.format(worst))
+        analyze_status = False
     return analyze_status
