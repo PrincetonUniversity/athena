@@ -26,14 +26,20 @@ def configure(*args, **kwargs):
     try:
         pybin = sys.executable if sys.executable is not None else 'python'
         configure_command = [pybin, 'configure.py']
-        # configure.py keeps only the last --cflag, so merge any --cflag given via
-        # run_tests.py --config into the test's own --cflag instead of overriding it
+        # configure.py keeps only the last --cflag, so merge every --cflag given via
+        # run_tests.py --config (as --cflag=X or as --cflag followed by X) into the
+        # test's own --cflag instead of letting it override the test-specific flags
+        cflags = [kwargs['cflag']] if kwargs.get('cflag') else []
         config_args = []
-        for arg in global_config_args:
-            if arg.startswith('--cflag=') and kwargs.get('cflag'):
-                kwargs['cflag'] += ' ' + arg[len('--cflag='):]
+        config_iter = iter(global_config_args)
+        for arg in config_iter:
+            if arg == '--cflag':
+                cflags.append(next(config_iter, ''))
+            elif arg.startswith('--cflag='):
+                cflags.append(arg[len('--cflag='):])
             else:
                 config_args.append(arg)
+        kwargs['cflag'] = ' '.join(flag for flag in cflags if flag)
         for arg in args:
             configure_command.append('-{0}'.format(arg))
         for key, val in kwargs.items():
