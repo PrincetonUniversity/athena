@@ -40,7 +40,8 @@ def run(**kwargs):
 def analyze():
     err_control = 1e-10
     err_control_species = 1e-1
-    small_ = 1e-10
+    small_ = 1e-10     # floor for species abundances
+    small_E_ = 1e-20   # floor for energy per H, in erg
     gam1 = 1.666666666666667 - 1.
     unit_E_cgs = 1.6733e-24 * 1.4 * 1e10
     _, _, _, data_ref = athena_read.vtk('data/chem_cgk_sixray_output.vtk')
@@ -69,7 +70,7 @@ def analyze():
         print(s, err_all[i])
     E_ref = data_ref["press"]/gam1 * unit_E_cgs / data_ref["rho"]
     E_new = data_new["press"]/gam1 * unit_E_cgs / data_new["rho"]
-    err_all[ns] = (abs(E_ref - E_new) / (abs(E_ref)+small_)).max()
+    err_all[ns] = (abs(E_ref - E_new) / (abs(E_ref)+small_E_)).max()
     print("E", err_all[ns])
     err_max = err_all.max()
     if err_max < err_control_species:
