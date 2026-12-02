@@ -81,7 +81,7 @@ void Coordinates::Initialize(ParameterInput *pin) {
     dx2v(jl) = dx2f(jl);
   } else {
     for (int j=jll; j<=juu; ++j) {
-      x2v(j) = FindX2v(x2f(j) + x2f(j+1));
+      x2v(j) = FindX2v(x2f(j), x2f(j+1));
     }
     for (int j=jll; j<=juu-1; ++j) {
       dx2v(j) = x2v(j+1) - x2v(j);
