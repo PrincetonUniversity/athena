@@ -50,6 +50,10 @@
 //! MeshBlock; Mesh::UserWorkInLoop() then exchanges the ghost zones and reapplies the
 //! physical boundary conditions, so that the next step starts from a consistent state.
 //!
+//! Newtonian MHD only: the setup, the split step and the time step limit use the
+//! Newtonian momentum, energy and fast speed, so a build with special or general
+//! relativity (configure -s or -g) stops at compile time.
+//!
 //! Limits, checked at startup:
 //!   - the x1 and x2 boundaries must not be periodic, since B0 is not;
 //!   - the grid must be uniform (x1rat = x2rat = x3rat = 1): only then is the force the
@@ -86,6 +90,9 @@
 
 #if !MAGNETIC_FIELDS_ENABLED
 #error "This problem generator requires magnetic fields"
+#endif
+#if RELATIVISTIC_DYNAMICS
+#error "This problem generator requires Newtonian dynamics (configure without -s or -g)"
 #endif
 
 namespace {
