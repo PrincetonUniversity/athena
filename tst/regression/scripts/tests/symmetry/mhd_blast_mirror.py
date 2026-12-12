@@ -11,8 +11,15 @@
 # PPM limiter then amplifies the seed to a truncation-error-sized asymmetry within a
 # few tens of steps. This test runs the blast with HLLE, HLLD and Roe, with PLM and with
 # extremum-preserving PPM, in 2D and 3D, and requires the solution to stay bit-exactly
-# symmetric. FMA contraction is disabled for the build because it seeds the same kind
-# of asymmetry on its own (a*b+c is contracted or not depending on operand order).
+# symmetric.
+#
+# This is the only regression test that requires a specific compiler flag (see _cflag
+# below). Bit-exact symmetry is a property of the order in which the code evaluates
+# mirrored terms, and it holds only if the compiler evaluates them as written. FMA
+# contraction does not: a*b + c*d becomes fma(a, b, c*d), which rounds c*d but not a*b,
+# so the mirror image is rounded differently. Contraction is the default for g++ and
+# recent clang++, so production builds on FMA hardware are not bit-symmetric; this test
+# guards the symmetric evaluation order (#165), not a symmetry that such builds keep.
 
 # Modules
 import logging
@@ -28,6 +35,13 @@ logger = logging.getLogger('athena' + __name__[7:])  # set logger name based on 
 
 _fluxes = ['hlle', 'hlld', 'roe']
 _exec = os.path.join('bin', 'athena')
+
+# Required compiler flag: disable FMA contraction (see the header comment). A user
+# --cflag that turns contraction or value-unsafe optimizations back on makes the test
+# fail without any change to the code. Compilers whose default floating-point model
+# also reassociates need more: icpx defaults to -fp-model=fast, so run this test with
+# --config=--cflag="-fp-model=precise -ffp-contract=off" (as the CI scripts do).
+_cflag = '-ffp-contract=off'
 
 # (label, symmetry, extra arguments). PLM keeps a 1-ulp seed at the roundoff level for
 # hundreds of steps, so the PLM cases mostly guard the bit-exactness itself; the PPM
@@ -67,7 +81,7 @@ def prepare(**kwargs):
                          prob='blast',
                          coord='cartesian',
                          flux=flux,
-                         cflag='-ffp-contract=off',
+                         cflag=_cflag,
                          **kwargs)
         # to save time, reuse compiled .o files for all executables created in this test:
         athena.make(clean_first=False)
