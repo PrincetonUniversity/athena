@@ -42,6 +42,7 @@ _exec = os.path.join('bin', 'athena')
 # also reassociates need more: icpx defaults to -fp-model=fast, so run this test with
 # --config=--cflag="-fp-model=precise -ffp-contract=off" (as the CI scripts do).
 _cflag = '-ffp-contract=off'
+_build_flags = None  # CXXFLAGS of the last build, reported if the test fails
 
 # (label, symmetry, extra arguments). PLM keeps a 1-ulp seed at the roundoff level for
 # hundreds of steps, so the PLM cases mostly guard the bit-exactness itself; the PPM
@@ -67,6 +68,30 @@ cases = [('2d_x2_vl2', 'mirror', ['time/xorder=2', 'time/integrator=vl2',
 tolerance = 1.0e-14
 
 
+def contraction_disabled(flags):
+    """Return whether the last flag that sets FMA contraction in flags turns it off."""
+    setting = None
+    for flag in flags:
+        if (flag.startswith('-ffp-contract=') or flag.startswith('-fp-model')
+                or flag in ('-ffast-math', '-Ofast')):
+            setting = flag
+    return setting == _cflag
+
+
+def check_build_flags():
+    """Read CXXFLAGS of the configured build and warn if they allow contraction."""
+    global _build_flags
+    with open(os.path.join(athena.athena_rel_path, 'Makefile')) as f:
+        for line in f:
+            if line.startswith('CXXFLAGS'):
+                _build_flags = line.split(':=', 1)[1].split()
+                break
+    if _build_flags is not None and not contraction_disabled(_build_flags):
+        logger.warning('build flags "{}" leave FMA contraction enabled (the last flag '
+                       'that sets it is not {}), so bit-exact symmetry may break '
+                       'regardless of the code'.format(' '.join(_build_flags), _cflag))
+
+
 # Prepare Athena++
 def prepare(**kwargs):
     logger.debug('Running test ' + __name__)
@@ -83,6 +108,7 @@ def prepare(**kwargs):
                          flux=flux,
                          cflag=_cflag,
                          **kwargs)
+        check_build_flags()
         # to save time, reuse compiled .o files for all executables created in this test:
         athena.make(clean_first=False)
         move(_exec, _exec + '_' + flux)
@@ -158,4 +184,10 @@ def analyze():
                     logger.warning('{}: symmetry under flipping axes {} is broken '
                                    '({:.3e})'.format(label, axes, worst))
                     analyze_status = False
+    if not analyze_status and _build_flags is not None:
+        logger.warning('this test requires bit-exact floating-point evaluation; it was '
+                       'built with "{}". Check that no flag after {} re-enables FMA '
+                       'contraction or reassociation (e.g. icpx needs '
+                       '-fp-model=precise) before looking for a symmetry regression'
+                       .format(' '.join(_build_flags), _cflag))
     return analyze_status
