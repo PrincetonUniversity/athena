@@ -11,8 +11,15 @@
 # PPM limiter then amplifies the seed to a truncation-error-sized asymmetry within a
 # few tens of steps. This test runs the blast with HLLE, HLLD and Roe, with PLM and with
 # extremum-preserving PPM, in 2D and 3D, and requires the solution to stay bit-exactly
-# symmetric. FMA contraction is disabled for the build because it seeds the same kind
-# of asymmetry on its own (a*b+c is contracted or not depending on operand order).
+# symmetric.
+#
+# This is the only regression test that requires a specific compiler flag (see _cflag
+# below). Bit-exact symmetry is a property of the order in which the code evaluates
+# mirrored terms, and it holds only if the compiler evaluates them as written. FMA
+# contraction does not: a*b + c*d becomes fma(a, b, c*d), which rounds c*d but not a*b,
+# so the mirror image is rounded differently. Contraction is the default for g++ and
+# recent clang++, so production builds on FMA hardware are not bit-symmetric; this test
+# guards the symmetric evaluation order (#165), not a symmetry that such builds keep.
 
 # Modules
 import logging
@@ -28,6 +35,14 @@ logger = logging.getLogger('athena' + __name__[7:])  # set logger name based on 
 
 _fluxes = ['hlle', 'hlld', 'roe']
 _exec = os.path.join('bin', 'athena')
+
+# Required compiler flag: disable FMA contraction (see the header comment). A user
+# --cflag that turns contraction or value-unsafe optimizations back on makes the test
+# fail without any change to the code. Compilers whose default floating-point model
+# also reassociates need more: icpx defaults to -fp-model=fast, so run this test with
+# --config=--cflag="-fp-model=precise -ffp-contract=off" (as the CI scripts do).
+_cflag = '-ffp-contract=off'
+_build_flags = None  # CXXFLAGS of the last build, reported if the test fails
 
 # (label, symmetry, extra arguments). PLM keeps a 1-ulp seed at the roundoff level for
 # hundreds of steps, so the PLM cases mostly guard the bit-exactness itself; the PPM
@@ -53,6 +68,30 @@ cases = [('2d_x2_vl2', 'mirror', ['time/xorder=2', 'time/integrator=vl2',
 tolerance = 1.0e-14
 
 
+def contraction_disabled(flags):
+    """Return whether the last flag that sets FMA contraction in flags turns it off."""
+    setting = None
+    for flag in flags:
+        if (flag.startswith('-ffp-contract=') or flag.startswith('-fp-model')
+                or flag in ('-ffast-math', '-Ofast')):
+            setting = flag
+    return setting == _cflag
+
+
+def check_build_flags():
+    """Read CXXFLAGS of the configured build and warn if they allow contraction."""
+    global _build_flags
+    with open(os.path.join(athena.athena_rel_path, 'Makefile')) as f:
+        for line in f:
+            if line.startswith('CXXFLAGS'):
+                _build_flags = line.split(':=', 1)[1].split()
+                break
+    if _build_flags is not None and not contraction_disabled(_build_flags):
+        logger.warning('build flags "{}" leave FMA contraction enabled (the last flag '
+                       'that sets it is not {}), so bit-exact symmetry may break '
+                       'regardless of the code'.format(' '.join(_build_flags), _cflag))
+
+
 # Prepare Athena++
 def prepare(**kwargs):
     logger.debug('Running test ' + __name__)
@@ -67,8 +106,9 @@ def prepare(**kwargs):
                          prob='blast',
                          coord='cartesian',
                          flux=flux,
-                         cflag='-ffp-contract=off',
+                         cflag=_cflag,
                          **kwargs)
+        check_build_flags()
         # to save time, reuse compiled .o files for all executables created in this test:
         athena.make(clean_first=False)
         move(_exec, _exec + '_' + flux)
@@ -144,4 +184,10 @@ def analyze():
                     logger.warning('{}: symmetry under flipping axes {} is broken '
                                    '({:.3e})'.format(label, axes, worst))
                     analyze_status = False
+    if not analyze_status and _build_flags is not None:
+        logger.warning('this test requires bit-exact floating-point evaluation; it was '
+                       'built with "{}". Check that no flag after {} re-enables FMA '
+                       'contraction or reassociation (e.g. icpx needs '
+                       '-fp-model=precise) before looking for a symmetry regression'
+                       .format(' '.join(_build_flags), _cflag))
     return analyze_status

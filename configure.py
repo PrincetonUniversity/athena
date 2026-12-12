@@ -40,7 +40,7 @@
 #   --ccmd=name       use name as the command to call the (non-MPI) C++ compiler
 #   --mpiccmd=name    use name as the command to call the MPI C++ compiler
 #   --gcovcmd=name    use name as the command to call the gcov utility
-#   --cflag=string    append string whenever invoking compiler/linker
+#   --cflag=string    append string whenever invoking compiler/linker (repeatable)
 #   --include=path    use -Ipath when compiling
 #   --lib_path=path   use -Lpath when linking
 #   --lib=xxx         use -lxxx when linking
@@ -343,8 +343,10 @@ parser.add_argument('--gcovcmd',
 
 # --cflag=[string] argument
 parser.add_argument('--cflag',
-                    default=None,
-                    help='additional string of flags to append to compiler/linker calls')
+                    default=[],
+                    action='append',
+                    help=('additional string of flags to append to compiler/linker '
+                          'calls; can be specified multiple times'))
 
 # --include=[name] arguments
 parser.add_argument(
@@ -968,9 +970,9 @@ if args['fp16']:
 else:
     definitions['FP16_ENABLED'] = '0'
 
-# --cflag=[string] argument
-if args['cflag'] is not None:
-    makefile_options['COMPILER_FLAGS'] += ' '+args['cflag']
+# --cflag=[string] arguments
+for cflag in args['cflag']:
+    makefile_options['COMPILER_FLAGS'] += ' '+cflag
 
 # --include=[name] arguments
 for include_path in args['include']:
