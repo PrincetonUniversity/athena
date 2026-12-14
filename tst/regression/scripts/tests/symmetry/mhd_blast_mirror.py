@@ -68,28 +68,65 @@ cases = [('2d_x2_vl2', 'mirror', ['time/xorder=2', 'time/integrator=vl2',
 tolerance = 1.0e-14
 
 
-def contraction_disabled(flags):
-    """Return whether the last flag that sets FMA contraction in flags turns it off."""
-    setting = None
-    for flag in flags:
-        if (flag.startswith('-ffp-contract=') or flag.startswith('-fp-model')
-                or flag in ('-ffast-math', '-Ofast')):
-            setting = flag
-    return setting == _cflag
+def fp_problems(cxx, flags):
+    """Return reasons why compiling with cxx and flags may break bit-exact symmetry.
+
+    Follows the flags in order, the last setting winning: -ffp-contract=X, the Intel
+    -fp-model X / -fp-model=X and clang -ffp-model=X models, and -ffast-math / -Ofast.
+    Only a final -ffp-contract=off or strict model disables FMA contraction. A fast model
+    (the Intel compilers' default) or -ffast-math also lets the compiler reassociate.
+    """
+    intel = os.path.basename(cxx) in ('icpx', 'icpc')
+    contract_off = False
+    model = 'fast' if intel else 'precise'
+    reassociate = False
+    tokens = iter(flags)
+    for flag in tokens:
+        value = None
+        if flag in ('-fp-model', '-ffp-model'):
+            value = next(tokens, '')
+        elif flag.startswith(('-fp-model=', '-ffp-model=')):
+            value = flag.split('=', 1)[1]
+        if value is not None:
+            model = value
+            contract_off = value == 'strict'
+        elif flag.startswith('-ffp-contract='):
+            contract_off = flag == '-ffp-contract=off'
+        elif flag in ('-ffast-math', '-Ofast'):
+            model = 'fast'
+            contract_off = False
+        elif flag in ('-fassociative-math', '-funsafe-math-optimizations'):
+            reassociate = True
+        elif flag in ('-fno-associative-math', '-fno-unsafe-math-optimizations'):
+            reassociate = False
+    problems = []
+    if not contract_off:
+        problems.append('FMA contraction is enabled (no final {})'.format(_cflag))
+    if model.startswith('fast') or reassociate:
+        problems.append('value-unsafe optimizations are enabled (fast floating-point '
+                        'model{})'.format(', the default for ' + os.path.basename(cxx)
+                                                if intel else ''))
+    return problems
 
 
 def check_build_flags():
-    """Read CXXFLAGS of the configured build and warn if they allow contraction."""
+    """Read the configured compiler and CXXFLAGS and warn if they break bit-exactness.
+
+    Flags that an MPI compiler wrapper adds itself are not visible here.
+    """
     global _build_flags
+    cxx = ''
     with open(os.path.join(athena.athena_rel_path, 'Makefile')) as f:
         for line in f:
-            if line.startswith('CXXFLAGS'):
+            if line.startswith('CXX '):
+                cxx = line.split(':=', 1)[1].strip()
+            elif line.startswith('CXXFLAGS'):
                 _build_flags = line.split(':=', 1)[1].split()
-                break
-    if _build_flags is not None and not contraction_disabled(_build_flags):
-        logger.warning('build flags "{}" leave FMA contraction enabled (the last flag '
-                       'that sets it is not {}), so bit-exact symmetry may break '
-                       'regardless of the code'.format(' '.join(_build_flags), _cflag))
+    if _build_flags is None:
+        return
+    for problem in fp_problems(cxx, _build_flags):
+        logger.warning('{} with build flags "{}", so bit-exact symmetry may break '
+                       'regardless of the code'.format(problem, ' '.join(_build_flags)))
 
 
 # Prepare Athena++
@@ -108,7 +145,8 @@ def prepare(**kwargs):
                          flux=flux,
                          cflag=_cflag,
                          **kwargs)
-        check_build_flags()
+        if flux == _fluxes[0]:
+            check_build_flags()  # the flags are the same for every flux
         # to save time, reuse compiled .o files for all executables created in this test:
         athena.make(clean_first=False)
         move(_exec, _exec + '_' + flux)
