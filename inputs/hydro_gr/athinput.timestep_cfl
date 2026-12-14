@@ -1,0 +1,52 @@
+<comment>
+problem   = GR timestep check: Bondi initial state on a 3D nonuniform grid
+reference = used by tst/regression/scripts/tests/gr/timestep_cfl.py
+configure = --prob=gr_bondi -g --coord=schwarzschild
+
+<job>
+problem_id = gr_cfl
+
+<output1>
+file_type   = hst
+dt          = 1.0e10
+data_format = %.17e  # full precision, for comparing dt to roundoff
+
+<time>
+cfl_number = 0.4
+nlim       = 0     # stop after initialization; dt is computed there
+tlim       = 100.0
+integrator = vl2   # time integration algorithm
+xorder     = 2     # order of spatial reconstruction
+ncycle_out = 0     # interval for stdout summary info
+
+<mesh>
+nx1    = 64    # number of cells in r-direction
+x1min  = 3.0   # minimum r
+x1max  = 20.0  # maximum r
+x1rat  = 1.05  # ratio of successive radial cell widths
+ix1_bc = user  # inner boundary
+ox1_bc = user  # outer boundary
+
+nx2    = 4                   # number of cells in theta-direction
+x2min  = 0.7853981633974483  # minimum theta (pi/4)
+x2max  = 2.356194490192345   # maximum theta (3*pi/4)
+ix2_bc = outflow             # upper boundary
+ox2_bc = outflow             # lower boundary
+
+nx3    = 4                   # number of cells in phi-direction
+x3min  = 0.0                 # minimum phi
+x3max  = 1.5707963267948966  # maximum phi (pi/2)
+ix3_bc = periodic            # clockwise boundary
+ox3_bc = periodic            # counterclockwise boundary
+
+<coord>
+m = 1.0  # black hole mass M
+a = 0.0  # black hole spin a (0 <= a/M < 1)
+
+<hydro>
+gamma = 1.3333333333333333  # ratio of specific heats Gamma
+k_adi = 1.0                 # adiabat K, p_gas = K rho^Gamma
+
+<problem>
+r_crit       = 8.0  # sonic point radius, in units of mass
+bsq_over_rho = 0.0  # value of b^2/rho at inner radius
