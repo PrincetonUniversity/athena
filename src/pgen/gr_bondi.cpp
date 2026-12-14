@@ -9,7 +9,7 @@
 // C headers
 
 // C++ headers
-#include <cmath>   // abs(), NAN, pow(), sqrt()
+#include <cmath>   // abs(), cos(), NAN, pow(), sqrt()
 #include <cstring> // strcmp()
 
 // Athena++ headers
@@ -50,6 +50,7 @@ Real n_adi, k_adi;  // hydro parameters
 Real r_crit;        // sonic point radius
 Real c1, c2;        // useful constants
 Real bsq_over_rho;  // b^2/rho at inner radius
+Real pert_amp;      // amplitude of optional isentropic perturbation in theta
 } // namespace
 
 //----------------------------------------------------------------------------------------
@@ -62,6 +63,7 @@ void Mesh::InitUserMeshData(ParameterInput *pin) {
   // Read problem parameters
   k_adi = pin->GetReal("hydro", "k_adi");
   r_crit = pin->GetReal("problem", "r_crit");
+  pert_amp = pin->GetOrAddReal("problem", "pert_amp", 0.0);
   bsq_over_rho = 0.0;
   if (MAGNETIC_FIELDS_ENABLED) {
     bsq_over_rho = pin->GetReal("problem", "bsq_over_rho");
@@ -133,6 +135,13 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
                                      &theta, &phi);
         Real rho, pgas, ut, ur;
         CalculatePrimitives(r, temp_min, temp_max, &rho, &pgas, &ut, &ur);
+        if (pert_amp != 0.0) {
+          // optional isentropic perturbation that drives flow in theta (off by
+          // default; used by the gr/schwarzschild_transform regression test)
+          Real factor = 1.0 + pert_amp * std::cos(2.0*theta);
+          rho *= factor;
+          pgas *= std::pow(factor, gamma_adi);
+        }
         Real u0(0.0), u1(0.0), u2(0.0), u3(0.0);
         TransformVector(ut, ur, 0.0, 0.0, r, theta, phi, &u0, &u1, &u2, &u3);
         Real uu1 = u1 - gi(I01,i)/gi(I00,i) * u0;

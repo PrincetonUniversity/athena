@@ -1,0 +1,52 @@
+<comment>
+problem   = GR Bondi accretion with an isentropic perturbation in theta
+reference = used by tst/regression/scripts/tests/gr/schwarzschild_transform.py
+configure = --prob=gr_bondi -g -t --coord=schwarzschild
+
+<job>
+problem_id = gr_bondi_theta
+
+<output1>
+file_type = vtk
+variable  = prim
+dt        = 10.0
+
+<time>
+cfl_number = 0.4
+nlim       = -1
+tlim       = 10.0
+integrator = vl2  # time integration algorithm
+xorder     = 2    # order of spatial reconstruction
+ncycle_out = 0    # interval for stdout summary info
+
+<mesh>
+nx1    = 32    # number of cells in r-direction
+x1min  = 3.0   # minimum r
+x1max  = 20.0  # maximum r
+ix1_bc = user  # inner boundary
+ox1_bc = user  # outer boundary
+
+nx2    = 32                  # number of cells in theta-direction
+x2min  = 0.7853981633974483  # minimum theta (pi/4)
+x2max  = 2.356194490192345   # maximum theta (3*pi/4)
+ix2_bc = reflecting          # upper boundary
+ox2_bc = reflecting          # lower boundary
+
+nx3    = 1         # number of cells in phi-direction
+x3min  = -0.5      # minimum phi
+x3max  = 0.5       # maximum phi
+ix3_bc = periodic  # clockwise boundary
+ox3_bc = periodic  # counterclockwise boundary
+
+<coord>
+m = 1.0  # black hole mass M
+a = 0.0  # black hole spin a (0 <= a/M < 1)
+
+<hydro>
+gamma = 1.3333333333333333  # ratio of specific heats Gamma
+k_adi = 1.0                 # adiabat K, p_gas = K rho^Gamma
+
+<problem>
+r_crit       = 8.0  # sonic point radius, in units of mass
+bsq_over_rho = 0.0  # value of b^2/rho at inner radius
+pert_amp     = 0.2  # amplitude of density perturbation, rho *= 1 + pert_amp cos(2 theta)

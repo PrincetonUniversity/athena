@@ -76,6 +76,7 @@ time python -u ./run_tests.py gr/compile_kerr-schild gr/compile_minkowski gr/com
 time python -u ./run_tests.py gr/mhd_shocks_hlld gr/mhd_shocks_hlle gr/mhd_shocks_llf --silent
 time python -u ./run_tests.py gr/hydro_shocks_hllc gr/hydro_shocks_hlle gr/hydro_shocks_llf --silent
 time python -u ./run_tests.py gr/hydro_shocks_hlle_no_transform gr/hydro_shocks_llf_no_transform --silent
+time python -u ./run_tests.py gr/timestep_cfl gr/schwarzschild_transform --silent
 #
 time python -u ./run_tests.py mhd --silent  # (mhd/mhd_linwave.py is currenlty the slowest regression test):
 time python -u ./run_tests.py shearingbox --silent

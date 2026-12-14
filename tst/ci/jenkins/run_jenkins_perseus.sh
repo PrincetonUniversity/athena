@@ -97,6 +97,8 @@ time python -u ./run_tests.py gr/hydro_shocks_hllc gr/hydro_shocks_hlle gr/hydro
      --coverage="${lcov_capture_cmd}" --silent
 time python -u ./run_tests.py gr/hydro_shocks_hlle_no_transform gr/hydro_shocks_llf_no_transform \
      --coverage="${lcov_capture_cmd}" --silent
+time python -u ./run_tests.py gr/timestep_cfl gr/schwarzschild_transform \
+     --coverage="${lcov_capture_cmd}" --silent
 # For regression tests with unacceptably long runtimes with -O0 optimization, "sample" the code coverage by running each test twice:
 # - 1x normally (-O3) without --coverage=CMD to check correctness
 # - 1x with --coverage=CMD (and hence -O0) and small cycle limit, ignoring failure in subsequent test.analyze() step
