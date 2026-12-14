@@ -137,7 +137,7 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
         CalculatePrimitives(r, temp_min, temp_max, &rho, &pgas, &ut, &ur);
         if (pert_amp != 0.0) {
           // optional isentropic perturbation that drives flow in theta (off by
-          // default; used by the gr/schwarzschild_transform regression test)
+          // default; used by the gr/schwarzschild_theta regression test)
           Real factor = 1.0 + pert_amp * std::cos(2.0*theta);
           rho *= factor;
           pgas *= std::pow(factor, gamma_adi);

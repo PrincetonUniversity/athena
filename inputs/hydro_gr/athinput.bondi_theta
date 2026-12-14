@@ -1,6 +1,6 @@
 <comment>
 problem   = GR Bondi accretion with an isentropic perturbation in theta
-reference = used by tst/regression/scripts/tests/gr/schwarzschild_transform.py
+reference = used by tst/regression/scripts/tests/gr/schwarzschild_theta.py
 configure = --prob=gr_bondi -g -t --coord=schwarzschild
 
 <job>

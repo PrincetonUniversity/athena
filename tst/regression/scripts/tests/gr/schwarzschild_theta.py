@@ -1,4 +1,4 @@
-# Regression test for the frame transformations in Schwarzschild coordinates
+# Regression tests for theta-direction geometry in Schwarzschild coordinates
 
 # With -t, the Riemann solvers work in a locally orthonormal frame at each interface.
 # Until #761, the Schwarzschild transformation at theta-interfaces scaled u^theta by 1/r
@@ -11,6 +11,12 @@
 # (hlle_rel_no_transform.cpp). For this diagonal metric the two agree to the precision
 # of the float32 VTK output; with the #761 bug they differ by 6e-3 to 0.5 in the relative
 # L1 norm of rho, u^r, and u^theta.
+#
+# A second, very short run puts the theta boundary next to the pole, so that the first
+# ghost cell straddles the pole, and checks that the first step leaves the density
+# essentially unchanged. With a cell-center definition that gives that ghost cell the
+# same theta as its active neighbor (as in #760, where curvilinear reconstruction then
+# divides by dx2v = 0), every cell of the first active row drops to the density floor.
 
 # Modules
 import logging
@@ -33,6 +39,13 @@ _tolerance = 1.0e-4
 # smallest max |u^theta| for the test to exercise the theta transformation
 _vel2_min = 1.0e-3
 
+# near-pole run: a theta grid whose first ghost cell is [-dtheta/2, dtheta/2], and one
+# short step
+_pole_arguments = ['mesh/nx2=16', 'mesh/x2min=0.0625', 'mesh/x2max=2.0625',
+                   'time/tlim=0.0001']
+# largest tolerated relative change of the density in the near-pole run
+_pole_tolerance = 1.0e-3  # one normal step changes it by ~2e-6
+
 
 # Prepare Athena++
 def prepare(**kwargs):
@@ -52,11 +65,14 @@ def run(**kwargs):
         move(_exec + '_' + label, _exec)
         athena.run('hydro_gr/athinput.bondi_theta',
                    ['job/problem_id=gr_bondi_theta_' + label])
+        athena.run('hydro_gr/athinput.bondi_theta',
+                   ['job/problem_id=gr_bondi_pole_' + label] + _pole_arguments)
         move(_exec, _exec + '_' + label)
 
 
-def load(label):
-    filename = 'bin/gr_bondi_theta_{0}.block0.out1.00001.vtk'.format(label)
+def load(label, problem='theta', index=1):
+    filename = 'bin/gr_bondi_{0}_{1}.block0.out1.{2:05d}.vtk'.format(problem, label,
+                                                                     index)
     data = athena_read.vtk(filename)[3]
     return {'rho': data['rho'], 'vel1': data['vel'][..., 0], 'vel2': data['vel'][..., 1]}
 
@@ -80,5 +96,15 @@ def analyze():
         if not difference < _tolerance:
             logger.warning('{0}: builds with and without -t disagree ({1:.3e} > {2})'
                            .format(name, difference, _tolerance))
+            analyze_status = False
+    for label, _ in _builds:
+        rho_0 = load(label, 'pole', 0)['rho']
+        rho_1 = load(label, 'pole', 1)['rho']
+        change = np.abs(rho_1 / rho_0 - 1.0).max()
+        logger.info('{0}: max relative density change near the pole = {1:.3e}'
+                    .format(label, change))
+        if not change < _pole_tolerance:
+            logger.warning('{0}: density changed by {1:.3e} in one step near the pole'
+                           .format(label, change))
             analyze_status = False
     return analyze_status
