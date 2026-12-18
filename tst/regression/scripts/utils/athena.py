@@ -3,6 +3,7 @@
 # Modules
 import logging
 import os
+import shlex
 import sys
 import subprocess
 from timeit import default_timer as timer
@@ -17,6 +18,14 @@ global_run_args = []
 global_test_name = None
 global_coverage_cmd = None
 global_silent = False
+
+# Set by the environment, e.g. by the Jenkins CI on a shared head node:
+# ATHENA_MAKE_JOBS   the number of parallel make jobs (default 8)
+# ATHENA_RUN_PREFIX  a command put in front of the serial (non-mpirun) runs of athena,
+#                    e.g. "srun -n1 -c8", so that they run on the allocated compute node
+#                    instead of where this script runs
+make_jobs = os.environ.get('ATHENA_MAKE_JOBS', '8')
+run_prefix = shlex.split(os.environ.get('ATHENA_RUN_PREFIX', ''))
 
 
 # Function for configuring Athena++
@@ -83,13 +92,13 @@ def make(clean_first=True, obj_only=False):
         clean_command = ['make', 'clean', exe_dir, obj_dir]
         if obj_only:
             # used in pgen_compile.py to save expensive linking time for Intel Compiler:
-            make_command = ['make', '-j8', 'objs']
+            make_command = ['make', '-j' + make_jobs, 'objs']
         else:
             # disable parallel GNU Make execution for Lcov (issues w/ Jenkins filesystem)
             if (global_coverage_cmd is not None):
                 make_command = ['make']
             else:
-                make_command = ['make', '-j8']
+                make_command = ['make', '-j' + make_jobs]
         make_command += [exe_dir, obj_dir]
         try:
             if clean_first:
@@ -118,7 +127,7 @@ def run(input_filename, arguments, lcov_test_suffix=None):
                               input_filename
         run_command = ['./athena', '-i', input_filename_full]
         try:
-            cmd = run_command + arguments + global_run_args
+            cmd = run_prefix + run_command + arguments + global_run_args
             logging.getLogger('athena.run').debug('Executing: ' + ' '.join(cmd))
             subprocess.check_call(cmd, stdout=out_log)
         except subprocess.CalledProcessError as err:
@@ -141,7 +150,7 @@ def restart(input_filename, arguments):
     try:
         run_command = ['./athena', '-r', input_filename]
         try:
-            cmd = run_command + arguments
+            cmd = run_prefix + run_command + arguments
             logging.getLogger('athena.run').debug('Executing (restart): ' + ' '.join(cmd))
             subprocess.check_call(cmd, stdout=out_log)
         except subprocess.CalledProcessError as err:

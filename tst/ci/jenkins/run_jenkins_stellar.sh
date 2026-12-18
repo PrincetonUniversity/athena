@@ -18,16 +18,33 @@ sacct --jobs=$SLURM_JOB_ID --format=JobID,JobName%50,Submit,Start,Elapsed,Timeli
 
 git clean -f -d
 
+# salloc runs this script on the head node; only the srun steps run on the allocated
+# compute node. To keep the load on the head node low, the builds there use at most
+# ATHENA_MAKE_JOBS make jobs (default 4) at a lower priority, and every run of athena is
+# an srun step: the MPI tests with --mpirun=srun, the serial and OpenMP ones through
+# ATHENA_RUN_PREFIX (see tst/regression/scripts/utils/athena.py). Compiling stays on the
+# head node: compute nodes have the libraries' runtimes but not their headers
+renice -n 10 $$ > /dev/null || true
+export ATHENA_MAKE_JOBS=${ATHENA_MAKE_JOBS:-4}
+if [ -n "$SLURM_JOB_ID" ]; then  # one task with all the cores of the allocation
+  ncpus=$((${SLURM_NTASKS:-4} * ${SLURM_CPUS_PER_TASK:-2}))
+  export ATHENA_RUN_PREFIX=${ATHENA_RUN_PREFIX:-"srun -n1 -c$ncpus"}
+fi
+echo "make -j$ATHENA_MAKE_JOBS; serial runs with: ${ATHENA_RUN_PREFIX:-(no prefix)}"
+
 set -e # terminate script at first error/non-zero exit status
 # Store absolute path of project's root directory for Lcov (realpath is GNU coreutils, not macOS)
 athena_rel_path='./'
 athena_abs_path=$(realpath $athena_rel_path)
 
-# Install Python dependencies
-pip install -q --user --upgrade setuptools # required for matplotlib
-pip install -q --user flake8 colorama termcolor matplotlib
-pip install -q --user h5py    # needed for outputs/all_outputs.py, pgen/hdf5*, eos/eos_hdf5_table.py tests
-pip install -q --user scipy   # needed in scripts/utils/ for eos/ tests
+# Install the missing Python dependencies (for the regression tests: flake8 colorama
+# termcolor matplotlib; h5py for outputs/all_outputs.py, pgen/hdf5*, eos/eos_hdf5_table.py;
+# scipy in scripts/utils/ for eos/)
+missing_deps=$(for p in flake8 colorama termcolor matplotlib h5py scipy; do
+                 python -c "import $p" 2> /dev/null || echo $p; done)
+if [ -n "$missing_deps" ]; then
+  pip install -q --user $missing_deps
+fi
 
 # Build step #0: Test source code style consistency
 # step #0a: lint Python files
@@ -97,7 +114,7 @@ cd cvode_build
 cmake -D CMAKE_INSTALL_LIBDIR=lib -D CMAKE_INSTALL_PREFIX=${CVODE_PATH} -D ENABLE_MPI=ON -D ENABLE_OPENMP=ON -D CMAKE_C_COMPILER=gcc -D MPI_C_COMPILER=mpicc -D MPIEXEC_EXECUTABLE=srun -D CMAKE_BUILD_TYPE=RelWithDebInfo ../cvode-6.2.0
 
 # cmake -MAKE_INSTALL_LIBDIR=${CVODE_PATH} -ENABLE_MPI=ON -ENABLE_OPENMP=ON -MAKE_C_COMPILER=icx -MPI_C_COMPILER=mpicc -MPIEXEC_EXECUTABLE=srun -MAKE_BUILD_TYPE=RelWithDebInfo ../cvode-6.2.0
-make -j16
+make -j$ATHENA_MAKE_JOBS
 make install
 cd ..
 # ----------------
