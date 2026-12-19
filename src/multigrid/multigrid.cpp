@@ -1117,7 +1117,7 @@ void Multigrid::CalculateMultipoleCoefficients(AthenaArray<Real> &mpcoeff) {
             m9  += s*y*tx2my2;
             m10 += s*xy*z;
             m11 += s*y*fz2mr2;
-            m12 += s*z*(z2-3.0*r2);
+            m12 += s*z*(5.0*z2-3.0*r2);
             m13 += s*x*fz2mr2;
             m14 += s*z*hx2my2;
             m15 += s*x*x2mty2;
@@ -1169,7 +1169,7 @@ void Multigrid::CalculateMultipoleCoefficients(AthenaArray<Real> &mpcoeff) {
             m9  += s*y*tx2my2;
             m10 += s*xy*z;
             m11 += s*y*fz2mr2;
-            m12 += s*z*(z2-3.0*r2);
+            m12 += s*z*(5.0*z2-3.0*r2);
             m13 += s*x*fz2mr2;
             m14 += s*z*hx2my2;
             m15 += s*x*x2mty2;
