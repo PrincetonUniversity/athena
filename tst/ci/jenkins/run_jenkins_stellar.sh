@@ -7,16 +7,55 @@
 # PURPOSE: Run style and regression test suites using PICSciE's Jenkins server for continuous
 # integration (CI) Current workers include 4x Intel Cascadelake processors on Stellar cluster.
 
-# USAGE: salloc -N1 -n4 -c2 --kill-command=SIGTERM --time=9:00:00 \
+# USAGE: ./tst/ci/jenkins/run_jenkins_stellar.sh -a [part]
+#    or: salloc -N1 -n4 -c2 --kill-command=SIGTERM --time=9:00:00 \
 #            --job-name=PrincetonUniversity_athena_jenkins_PR_$BUILD_NUMBER \
-#            ./tst/ci/jenkins/run_jenkins_stellar.sh
-# or similar command in the Jenkins build "Execute shell" step (run from athena/ root dir)
+#            ./tst/ci/jenkins/run_jenkins_stellar.sh [part]
+# in the Jenkins build "Execute shell" step (run from athena/ root dir).
+#
+# The tests are in two parts: gcc (style, pgen_compile with icpx and g++, and the
+# regression tests with g++ and OpenMPI) and icc (the regression tests with the Intel
+# compilers and MPI; it needs the CVODE that the gcc part installs). The default, all, runs
+# both. With -a, the script runs outside an allocation and starts each part in its own
+# salloc, one after the other. Use it for all: stellar allows at most 1000 job steps per
+# job (MaxStepCount), and every run of athena is an srun step (below), so both parts in one
+# allocation (about 1200 steps) fail once the limit is reached
+
+alloc_each=0
+if [ "$1" == "-a" ]; then alloc_each=1; shift; fi
+part=${1:-all}
+case $part in
+  gcc|icc|all) ;;
+  *) echo "Unknown part '$part' (use gcc, icc or all)"; exit 1 ;;
+esac
 
 # Slurm diagnostics: see all timing info when job first exits the queue and actually starts
 # Jenkins build time may be misleading, since it includes time sitting in Slurm queue.
-sacct --jobs=$SLURM_JOB_ID --format=JobID,JobName%50,Submit,Start,Elapsed,Timelimit  #--noheader
+if [ -n "$SLURM_JOB_ID" ]; then
+  sacct --jobs=$SLURM_JOB_ID --format=JobID,JobName%50,Submit,Start,Elapsed,Timelimit
+fi
 
-git clean -f -d
+# A part started with -a (JENKINS_PART_ALLOCATION=1) keeps the workspace as it is: the
+# script with -a cleaned it, and the icc part uses the CVODE of the gcc part
+if [ "$JENKINS_PART_ALLOCATION" != 1 ]; then git clean -f -d; fi
+if [ $alloc_each == 1 ]; then
+  if [ -n "$SLURM_JOB_ID" ]; then
+    echo "-a starts an allocation for each part: run it outside an allocation"; exit 1
+  fi
+  if [ "$part" == "all" ]; then parts="gcc icc"; else parts=$part; fi
+  export JENKINS_PART_ALLOCATION=1
+  failed_parts=''
+  for p in $parts; do
+    salloc -N1 -n4 -c2 --kill-command=SIGTERM --time=9:00:00 \
+      --job-name=PrincetonUniversity_athena_jenkins_PR_${BUILD_NUMBER}_$p \
+      $(realpath $0) $p || failed_parts="$failed_parts $p"
+  done
+  if [ -n "$failed_parts" ]; then
+    echo "Failed parts:$failed_parts"
+    exit 1
+  fi
+  exit 0
+fi
 
 # salloc runs this script on the head node; only the srun steps run on the allocated
 # compute node. To keep the load on the head node low, the builds there use at most
@@ -46,6 +85,7 @@ if [ -n "$missing_deps" ]; then
   pip install -q --user $missing_deps
 fi
 
+if [ "$part" != icc ]; then
 # Build step #0: Test source code style consistency
 # step #0a: lint Python files
 python -m flake8
@@ -135,7 +175,12 @@ module list
 time python -u ./run_tests.py pgen/hdf5_reader_parallel \ #--coverage="${lcov_capture_cmd}" \
      --mpirun=srun --mpirun_opts=--job-name='GCC pgen/hdf5_reader_parallel' \
      --config=--lib_path=${mpi_hdf5_library_path} --silent
+cd $athena_abs_path
+fi  # gcc part
 
+if [ "$part" != gcc ]; then
+cd $athena_abs_path/tst/regression/
+export CVODE_PATH=${CVODE_PATH:-$PWD/cvode_install}
 # Build step #2: regression tests using Intel compiler and MPI library
 module purge
 module load anaconda3/2023.3 intel/2022.2.0 intel-mpi/intel/2021.7.0 hdf5/intel-2021.1/1.10.6 fftw/intel-2021.1/3.3.9
@@ -195,10 +240,13 @@ module list
 time python -u ./run_tests.py pgen/hdf5_reader_parallel --config=--cxx=icpc \
      --mpirun=srun --mpirun_opts=--job-name='ICC pgen/hdf5_reader_parallel' \
      --config=--lib_path=${mpi_hdf5_library_path} --silent
+fi  # icc part
 
 set +e
 # end regression tests
 
 # Slurm diagnostics: see all timing info when build script finishes
 # (should run in Jenkins "Execute shell" build step when Slurm allocation is released)
-sacct --jobs=$SLURM_JOB_ID --format=JobID,JobName%50,Submit,Start,Elapsed,Timelimit,End  #--noheader
+if [ -n "$SLURM_JOB_ID" ]; then
+  sacct --jobs=$SLURM_JOB_ID --format=JobID,JobName%50,Submit,Start,Elapsed,Timelimit,End
+fi
