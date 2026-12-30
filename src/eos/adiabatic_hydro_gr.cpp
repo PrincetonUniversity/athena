@@ -467,9 +467,6 @@ bool ConservedToPrimitiveNormal(
     AthenaArray<Real> &prim, Real *p_gamma_lor) {
   // Parameters
   const int max_iterations = 15;
-  const Real tol = 1.0e-12;
-  const Real pgas_uniform_min = 1.0e-12;
-  const Real a_min = 1.0e-12;
   const Real v_sq_max = 1.0 - 1.0e-12;
   const Real rr_max = 1.0 - 1.0e-12;
 
@@ -480,6 +477,13 @@ bool ConservedToPrimitiveNormal(
   const Real &mm1 = mm_vals(1,i);
   const Real &mm2 = mm_vals(2,i);
   const Real &mm3 = mm_vals(3,i);
+
+  // Scale tolerances with the conserved energy, so that the inversion does not depend on
+  // the units of density and pressure
+  const Real tol = 1.0e-14 * ee;
+  const Real pgas_uniform_min = std::min(static_cast<Real>(1.0e-12),
+                                         static_cast<Real>(1.0e-16) * ee);
+  const Real a_min = 1.0e-12 * ee;
 
   // Calculate functions of conserved quantities
   Real pgas_min = -ee;

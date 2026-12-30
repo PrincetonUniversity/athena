@@ -451,9 +451,6 @@ bool ConservedToPrimitiveNormal(
     AthenaArray<Real> &prim, Real *p_gamma_lor, Real *p_pmag) {
   // Parameters
   const int max_iterations = 15;
-  const Real tol = 1.0e-12;
-  const Real pgas_uniform_min = 1.0e-12;
-  const Real a_min = 1.0e-12;
   const Real v_sq_max = 1.0 - 1.0e-12;
   const Real rr_max = 1.0 - 1.0e-12;
 
@@ -469,6 +466,13 @@ bool ConservedToPrimitiveNormal(
   const Real &bb2 = bb_vals(2,i);
   const Real &bb3 = bb_vals(3,i);
   const Real &tt = tt_vals(i);
+
+  // Scale tolerances with the conserved energy, so that the inversion does not depend on
+  // the units of density and pressure
+  const Real tol = 1.0e-14 * ee;
+  const Real pgas_uniform_min = std::min(static_cast<Real>(1.0e-12),
+                                         static_cast<Real>(1.0e-16) * ee);
+  const Real a_min = 1.0e-12 * ee;
 
   // Calculate functions of conserved quantities
   Real d = 0.5 * (mm_sq * bb_sq - SQR(tt));                  // (NH 5.7)
@@ -491,7 +495,8 @@ bool ConservedToPrimitiveNormal(
     // Step 2: Calculate correct root of cubic equation
     Real phi, eee, ll, v_sq;
     if (n%3 != 2) {
-      phi = std::acos(1.0/a * std::sqrt(27.0*d/(4.0*a)));                     // (NH 5.10)
+      phi = std::acos(std::min(static_cast<Real>(1.0),                        // (NH 5.10)
+                               static_cast<Real>(1.0/a * std::sqrt(27.0*d/(4.0*a)))));
       eee = a/3.0 - 2.0/3.0 * a * std::cos(2.0/3.0 * (phi+PI));               // (NH 5.11)
       ll = eee - bb_sq;                                                       // (NH 5.5)
       v_sq = (mm_sq*SQR(ll) + SQR(tt)*(bb_sq+2.0*ll)) / SQR(ll * (bb_sq+ll)); // (NH 5.2)
@@ -535,7 +540,8 @@ bool ConservedToPrimitiveNormal(
   }
   Real a = ee + prim(IPR,k,j,i) + 0.5*bb_sq;                      // (NH 5.7)
   a = std::max(a, a_min);
-  Real phi = std::acos(1.0/a * std::sqrt(27.0*d/(4.0*a)));        // (NH 5.10)
+  Real phi = std::acos(std::min(static_cast<Real>(1.0),             // (NH 5.10)
+                                static_cast<Real>(1.0/a * std::sqrt(27.0*d/(4.0*a)))));
   Real eee = a/3.0 - 2.0/3.0 * a * std::cos(2.0/3.0 * (phi+PI));  // (NH 5.11)
   Real ll = eee - bb_sq;                                          // (NH 5.5)
   Real v_sq = (mm_sq*SQR(ll) + SQR(tt)*(bb_sq+2.0*ll))
