@@ -104,7 +104,7 @@ void HydroSourceTerms::OrbitalAdvectionSourceTerms
                                            +flux[X3DIR](IDN,k,j,i))+0.5*mom3;
                   Real temp = -rho_v3*vy;
                   if (MAGNETIC_FIELDS_ENABLED) {
-                    cons(IEN,k,j,i) += pf->bcc(IB2,k,j,i)*pf->bcc(IB3,k,j,i);
+                    temp += pf->bcc(IB2,k,j,i)*pf->bcc(IB3,k,j,i);
                   }
                   cons(IEN,k,j,i) += dt*temp*dvk_k;
                 }
@@ -146,7 +146,6 @@ void HydroSourceTerms::OrbitalAdvectionSourceTerms
               const Real src_k = -gm_*zv/(dv*dv*dv);
               cons(IM3,k,j,i) += dt*src_k*den;
               if (NON_BAROTROPIC_EOS) {
-                cons(IEN,k,j,i) += dt*src_k*flux_zc;
                 Real temp1 = -0.5*(flux_xc+mom1)*vp;
                 Real temp2 = -0.5*(flux_zc+mom3)*vp;
                 if (MAGNETIC_FIELDS_ENABLED) {

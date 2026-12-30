@@ -711,6 +711,9 @@ void Coordinates::CRGradPcCoordTermsDivergence(
           // src_1 = < M_{theta theta} + M_{phi phi} ><1/r>
           Real m_ii = (2.0/3.0) * u_cr(CRE,k,j,i);
           grad_pc(0,k,j,i) -= coord_src1_i_(i)*m_ii;
+          // src_2 = < M_{phi phi} ><cot theta/r>
+          Real m_pp = (1.0/3.0) * u_cr(CRE,k,j,i);
+          grad_pc(1,k,j,i) -= coord_src1_i_(i)*coord_src1_j_(j)*m_pp;
         }
       }
     }
