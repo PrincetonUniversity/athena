@@ -334,6 +334,10 @@ sr_hydro_shocks_hlle
 sr_hydro_shocks_llf
     Test script for relativistic hydro shock tubes with LLF
 
+sr_hydro_shocks_units
+    Test script for scale invariance of the relativistic conserved-to-primitive
+    inversion across code-unit rescalings of density and pressure.
+
 sr_mhd_convergence
     Test script for relativistic MHD linear wave convergence
 
