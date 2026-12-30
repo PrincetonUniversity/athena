@@ -104,7 +104,7 @@ void HydroSourceTerms::OrbitalAdvectionSourceTerms
                                            +flux[X3DIR](IDN,k,j,i))+0.5*mom3;
                   Real temp = -rho_v3*vy;
                   if (MAGNETIC_FIELDS_ENABLED) {
-                    cons(IEN,k,j,i) += pf->bcc(IB2,k,j,i)*pf->bcc(IB3,k,j,i);
+                    temp += pf->bcc(IB2,k,j,i)*pf->bcc(IB3,k,j,i);
                   }
                   cons(IEN,k,j,i) += dt*temp*dvk_k;
                 }
