@@ -60,6 +60,23 @@ def run(**kwargs):
                            lcov_test_suffix=coord_)
             os.system('mv bin/mignone_radial-errors.dat bin/errors_{}_{}.dat'.format(
                 coord_, nblock))
+        # Stretched high-resolution radial grid (dr/r < 1e-4) must not abort with a
+        # singular weight matrix in the Reconstruction constructor
+        arguments = ['time/ncycle_out=0',
+                     'time/xorder=3',
+                     'time/integrator=rk3',
+                     'time/nlim=0',
+                     'mesh/nx1=8192',
+                     'mesh/x1min=1.0',
+                     'mesh/x1max=1.4',
+                     'mesh/x1rat=1.00031',
+                     'mesh/ix1_bc=outflow',
+                     'meshblock/nx1=8192',
+                     'output1/dt=-1',
+                     'output2/dt=-1',
+                     'problem/compute_error=false']
+        athena.run('hydro/athinput.mignone_radial', arguments,
+                   lcov_test_suffix=coord_)
     return 'skip_lcov'
 
 
