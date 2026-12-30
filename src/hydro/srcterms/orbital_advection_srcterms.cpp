@@ -146,7 +146,6 @@ void HydroSourceTerms::OrbitalAdvectionSourceTerms
               const Real src_k = -gm_*zv/(dv*dv*dv);
               cons(IM3,k,j,i) += dt*src_k*den;
               if (NON_BAROTROPIC_EOS) {
-                cons(IEN,k,j,i) += dt*src_k*flux_zc;
                 Real temp1 = -0.5*(flux_xc+mom1)*vp;
                 Real temp2 = -0.5*(flux_zc+mom3)*vp;
                 if (MAGNETIC_FIELDS_ENABLED) {
