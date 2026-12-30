@@ -48,6 +48,11 @@ ox3_bc     = periodic  # outer-X2 boundary flag
 
 num_threads = 1        # maximum number of OMP threads
 
+<meshblock>
+nx1        = 64        # Number of zones per MeshBlock in X1-direction
+nx2        = 1
+nx3        = 1
+
 <hydro>
 iso_sound_speed = 1.0     # isothermal sound speed
 active    = background    # compute Hydro fluxes, etc. but do NOT evolve the fluid

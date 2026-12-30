@@ -10,6 +10,11 @@ curvilinear_blast_cyl
 curvilinear_blast_sph
     Regression test to check whether blast wave remains spherical in spherical_polar coords
 
+curvilinear_ppm_radial_meshblocks
+    Regression test of PPM in the radial direction of cylindrical and spherical-polar
+    coordinates: errors of the Mignone (2014) radial advection test must not depend on the
+    number of MeshBlocks, and must converge if the domain does not start at r=0
+
 diffusion_linear_wave3d
     Regression test based on the decaying linear wave due to viscosity,
     Ohmic resistivity and thermal conduction. The decay rate is fit and

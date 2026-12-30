@@ -412,13 +412,18 @@ Reconstruction::Reconstruction(MeshBlock *pmb, ParameterInput *pin) :
           }
         } else { // if (uniform_[X1DIR]) {
           // Mignone section 2.2: conservative reconstruction from volume averages
-          const Real io = std::abs(i - pmy_block_->is);  // il=is-1 ---> io = 2
+          // Mignone's closed-form weights depend on the radius of the face in units of
+          // the cell width, io = r_{i-1/2}/dr. This equals the offset from the first real
+          // cell only if the MeshBlock starts at r=0.
+          Real io = pco->x1f(i)/pco->dx1f(i);
           // Notes:
-          // - io (i offset) must be floating-point, not integer type. io^4 and io^8 terms
-          // in below lines quickly cause overflows of 32-bit and 64-bit integer limtis in
-          // the intermediate calculations of RHS expressions
-          // - io=1 should correspond to "is" (first real cell face)
-          // - take absolute value to handle lower x1 ghost zone cell faces properly
+          // - io must be floating-point, not integer type. io^4 and io^8 terms in below
+          // lines quickly cause overflows of 32-bit and 64-bit integer limits in the
+          // intermediate calculations of RHS expressions
+          // - io=0 corresponds to a face at r=0; io < 0 for faces in the lower x1 ghost
+          // zones beyond the origin, for which the formulas return the mirrored weights
+          // - delta has roots at noninteger |io| < 2, where the stencil crosses r=0
+          if (std::abs(io) < 2.0) io = std::round(io);
           if (std::strcmp(COORDINATE_SYSTEM, "cylindrical") == 0) {
             const Real delta = 120.0*SQR(SQR(io)) - 360.0*SQR(io) + 96.0;
             // Mignone equation B.9:
