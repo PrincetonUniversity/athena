@@ -133,6 +133,7 @@ def run(**kwargs):
                                  'time/xorder={}'.format(xorder),
                                  'time/integrator={}'.format(torder),
                                  'mesh/nx1={}'.format(nx_),
+                                 'meshblock/nx1={}'.format(nx_),
                                  'mesh/x1rat={}'.format(x1rat),
                                  # suppress .hst output, by default
                                  'output1/dt=-1',

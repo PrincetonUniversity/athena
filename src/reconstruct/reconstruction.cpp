@@ -32,6 +32,8 @@ namespace {
 constexpr Real lu_tol = 3e-16;
 int DoolittleLUPDecompose(Real **a, int n, int *pivot);
 void DoolittleLUPSolve(Real **lu, int *pivot, Real *b, int n, Real *x);
+void CellAveragedMonomials(const Real xm, const Real xp, const Real x0, const Real h,
+                           const int m, const int n, Real *ave);
 } // namespace
 
 //!constructor
@@ -343,7 +345,7 @@ Reconstruction::Reconstruction(MeshBlock *pmb, ParameterInput *pin) :
       beta[i] = new Real[kNcols];
     }
 
-    Real w_sol[kNrows], b_rhs[kNrows];
+    Real w_sol[kNrows], b_rhs[kNrows], moments[kNcols];
     int permute[kNrows];
     int m_coord = 0;    // power of simple Jacobian term;  0 ---> Cartesian coordinates
     if (std::strcmp(COORDINATE_SYSTEM, "cylindrical") == 0) {
@@ -355,29 +357,16 @@ Reconstruction::Reconstruction(MeshBlock *pmb, ParameterInput *pin) :
       for (int i=(pmb->is)-NGHOST+2; i<=(pmb->ie)+NGHOST-1; ++i) {
         // nonuniform Beta matrix entries reach uppermost face pmb->ncells1+1
         if (!uniform_[X1DIR]) {  // nonuniform spacing in curvilinear coordinate
+          // Mignone equation 21, for the monomials ((r - r_{i-1/2})/dr)^n. The weights do
+          // not depend on the origin and scale of the monomials, but the matrix of r^n is
+          // numerically singular for dr << r.
           for (int row=0; row<kNrows; row++) {
-            b_rhs[row] = std::pow(pco->x1f(i), row);
-            for (int col=0; col<kNcols; col++) {
-              // Mignone equation 23: simplification of entries in \beta matrix when
-              // Jacobian is a simple power of the coordinate, e.g. radial coordinate:
-              Real coeff = (m_coord + 1.0)/(col + m_coord + 1.0);
-              const int pow_num = col + m_coord + 1;
-              const int pow_denom = m_coord + 1;
-              const int s = row - kNrows/2;  // rescale index from -2 to +1
-              // initializing transpose:
-              beta[col][row] =
-                  coeff*(
-                      std::pow(pco->x1f(i+s+1), pow_num)
-                      - std::pow(pco->x1f(i+s), pow_num)) / (
-                          std::pow(pco->x1f(i+s+1), pow_denom)
-                          - std::pow(pco->x1f(i+s), pow_denom));
-              // TODO(kfelker): add NaN detection to matrix entries. They are challenging
-              // to compute accurately w/ finite-precision arithmetic.
-              // Both the numerator and denominator consist of differences of nearby x1f
-              // values (that get closer the as resolution increases) raised to the same
-              // power, where the numerator has pow_num=3:6 and pow_denom=3 in
-              // spherical-polar coordinates, e.g.
-            }
+            b_rhs[row] = (row == 0) ? 1.0 : 0.0;
+            const int s = row - kNrows/2;  // rescale index from -2 to +1
+            CellAveragedMonomials(pco->x1f(i+s), pco->x1f(i+s+1), pco->x1f(i),
+                                  pco->dx1f(i), m_coord, kNcols, moments);
+            for (int col=0; col<kNcols; col++)
+              beta[col][row] = moments[col];  // initializing transpose
           }
 
           if (DoolittleLUPDecompose(beta, 4, permute)) {
@@ -412,13 +401,18 @@ Reconstruction::Reconstruction(MeshBlock *pmb, ParameterInput *pin) :
           }
         } else { // if (uniform_[X1DIR]) {
           // Mignone section 2.2: conservative reconstruction from volume averages
-          const Real io = std::abs(i - pmy_block_->is);  // il=is-1 ---> io = 2
+          // Mignone's closed-form weights depend on the radius of the face in units of
+          // the cell width, io = r_{i-1/2}/dr. This equals the offset from the first real
+          // cell only if the MeshBlock starts at r=0.
+          Real io = pco->x1f(i)/pco->dx1f(i);
           // Notes:
-          // - io (i offset) must be floating-point, not integer type. io^4 and io^8 terms
-          // in below lines quickly cause overflows of 32-bit and 64-bit integer limtis in
-          // the intermediate calculations of RHS expressions
-          // - io=1 should correspond to "is" (first real cell face)
-          // - take absolute value to handle lower x1 ghost zone cell faces properly
+          // - io must be floating-point, not integer type. io^4 and io^8 terms in below
+          // lines quickly cause overflows of 32-bit and 64-bit integer limits in the
+          // intermediate calculations of RHS expressions
+          // - io=0 corresponds to a face at r=0; io < 0 for faces in the lower x1 ghost
+          // zones beyond the origin, for which the formulas return the mirrored weights
+          // - delta has roots at noninteger |io| < 2, where the stencil crosses r=0
+          if (std::abs(io) < 2.0) io = std::round(io);
           if (std::strcmp(COORDINATE_SYSTEM, "cylindrical") == 0) {
             const Real delta = 120.0*SQR(SQR(io)) - 360.0*SQR(io) + 96.0;
             // Mignone equation B.9:
@@ -542,31 +536,17 @@ Reconstruction::Reconstruction(MeshBlock *pmb, ParameterInput *pin) :
 
       if (curvilinear_[X2DIR]) {
         // meridional/polar/theta direction in spherical-polar coordinates
-        std::function<int(int)> factorial;  // recursive lambda function
-                                            // (C++14 would make this easier)
-        factorial = [&factorial] (int k) -> int { return (k <=1) ? 1 : factorial(k-1)*k;};
         for (int j=(pmb->js)-NGHOST+2; j<=(pmb->je)+NGHOST-1; ++j) {
           // need to numerically invert system of equations given by Mignone
-          // equations 21 and 27 with specific nonuniform or uniform meridional mesh
-          // spacings in order to precompute reconstruction weights
+          // equation 21 with specific nonuniform or uniform meridional mesh spacings in
+          // order to precompute reconstruction weights. See comment above on monomials.
           for (int row=0; row<kNrows; row++) {
-            b_rhs[row] = std::pow(pco->x2f(j), row);
+            b_rhs[row] = (row == 0) ? 1.0 : 0.0;
             const int s = row - kNrows/2;  // rescale index from -2 to +1
-            const Real coeff = 1.0/(std::cos(pco->x2f(j+s)) - std::cos(pco->x2f(j+s+1)));
-            for (int col=0; col<kNcols; col++) {
-              beta[col][row] = 0.0;
-              for (int k=0; k<=col; k++) {
-                // Mignone equation 27:
-                // transpose:
-                beta[col][row] += factorial(col)/(factorial(col - k))*(
-                    std::pow(pco->x2f(j+s), col-k)
-                    *std::cos(pco->x2f(j+s) + 0.5*PI*k)
-                    - std::pow(pco->x2f(j+s+1), col-k)
-                    *std::cos(pco->x2f(j+s+1) + 0.5*PI*k));
-              }
-              beta[col][row] *= coeff;
-              // TODO(felker): add NaN detection for beta matrix entries
-            }
+            CellAveragedMonomials(pco->x2f(j+s), pco->x2f(j+s+1), pco->x2f(j),
+                                  pco->dx2f(j), -1, kNcols, moments);
+            for (int col=0; col<kNcols; col++)
+              beta[col][row] = moments[col];  // initializing transpose
           }
 
           if (DoolittleLUPDecompose(beta, 4, permute)) {
@@ -848,6 +828,38 @@ void DoolittleLUPSolve(Real **lu, int *pivot, Real *b, int n, Real *x) {
     }
     x[i] /= lu[i][i];
   }
+  return;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void CellAveragedMonomials(const Real xm, const Real xp, const Real x0,
+//!                                const Real h, const int m, const int n, Real *ave)
+//! \brief averages of ((x - x0)/h)^p, p=0,...,n-1, over the cell [xm, xp], weighted with
+//! the Jacobian x^m (m >= 0) or sin(x) (m < 0), using Gauss-Legendre quadrature
+
+void CellAveragedMonomials(const Real xm, const Real xp, const Real x0, const Real h,
+                           const int m, const int n, Real *ave) {
+  constexpr int npt = 6;
+  const Real node[npt] = {-0.9324695142031521, -0.6612093864662645, -0.2386191860831969,
+                          0.2386191860831969, 0.6612093864662645, 0.9324695142031521};
+  const Real wght[npt] = {0.1713244923791704, 0.3607615730481386, 0.4679139345726910,
+                          0.4679139345726910, 0.3607615730481386, 0.1713244923791704};
+  Real vol = 0.0;
+  for (int p=0; p<n; p++)
+    ave[p] = 0.0;
+  for (int q=0; q<npt; q++) {
+    const Real x = 0.5*((xp + xm) + node[q]*(xp - xm));
+    const Real dv = wght[q]*((m < 0) ? std::sin(x) : std::pow(x, m));
+    const Real xi = 0.5*(((xp - x0) + (xm - x0)) + node[q]*(xp - xm))/h;
+    Real power = 1.0;
+    for (int p=0; p<n; p++) {
+      ave[p] += dv*power;
+      power *= xi;
+    }
+    vol += dv;
+  }
+  for (int p=0; p<n; p++)
+    ave[p] /= vol;
   return;
 }
 } // namespace
