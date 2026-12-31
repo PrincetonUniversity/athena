@@ -111,7 +111,8 @@ def write_input(name, units_block):
 
 
 def run_athena(filename):
-    cmd = ['./athena', '-i', filename] + _run_args + athena.global_run_args
+    cmd = (athena.run_prefix + ['./athena', '-i', filename] + _run_args
+           + athena.global_run_args)
     logger.debug('Executing: ' + ' '.join(cmd))
     return subprocess.run(cmd, cwd='bin', stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, universal_newlines=True)
