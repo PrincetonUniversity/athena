@@ -76,6 +76,12 @@ set -e # terminate script at first error/non-zero exit status
 athena_rel_path='./'
 athena_abs_path=$(realpath $athena_rel_path)
 
+# Temporary files of the compilers (e.g. LTO partitions) go to the workspace on /scratch,
+# not to the head node's /tmp: all users share it, and when it is full the builds fail.
+# git clean at the start of each build removes .ci-tmp/
+export TMPDIR=$athena_abs_path/.ci-tmp
+mkdir -p $TMPDIR
+
 # Install the missing Python dependencies (for the regression tests: flake8 colorama
 # termcolor matplotlib; h5py for outputs/all_outputs.py, pgen/hdf5*, eos/eos_hdf5_table.py;
 # scipy in scripts/utils/ for eos/)
