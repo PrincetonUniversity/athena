@@ -113,8 +113,9 @@ def analyze():
         if data[3][15]/data[3][6] > 8.0:
             msg = flux_str + "maximum relative error in L-going Alfven wave too large %g"
             logger.warning(msg, data[3][15]/data[3][6])
+            analyze_status = False
         if data[5][13] > 8.0:
-            msg = flux_str + "maximum relative error in L-going slow wave too large %g",
+            msg = flux_str + "maximum relative error in L-going slow wave too large %g"
             logger.warning(msg, data[5][13])
             analyze_status = False
 
