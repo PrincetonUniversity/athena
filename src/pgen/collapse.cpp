@@ -330,7 +330,7 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
         if (NON_BAROTROPIC_EOS)
           phydro->u(IEN,k,j,i) = igm1 * phydro->u(IDN,k,j,i) // c_s = 1
                                + 0.5*(SQR(phydro->u(IM1,k,j,i))+SQR(phydro->u(IM2,k,j,i))
-                               + SQR(phydro->u(IM3,k,j,i)))/SQR(phydro->u(IDN,k,j,i));
+                               + SQR(phydro->u(IM3,k,j,i)))/phydro->u(IDN,k,j,i);
       }
     }
   }

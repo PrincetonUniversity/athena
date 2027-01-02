@@ -109,7 +109,7 @@ void Gravity::SaveFaceBoundaries() {
   if (pmy_block->pbval->nblevel[1][1][2] < mylevel) {
     int p = 0;
     BufferUtility::PackData(phi, fbuf_[outer_x1].data(), 0, 0,
-                            is+1, is+1, js,   je,   ks,   ke,   p);
+                            ie+1, ie+1, js,   je,   ks,   ke,   p);
   }
   if (pmy_block->pbval->nblevel[1][0][1] < mylevel) {
     int p = 0;
