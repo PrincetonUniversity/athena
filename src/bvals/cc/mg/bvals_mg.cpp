@@ -1033,7 +1033,8 @@ void MGBoundaryValues::ReceiveMultigridCoefficientBoundaryBuffers() {
       MPI_Wait(&(bdata_[bcolor_].req_recv[nb.bufid]),MPI_STATUS_IGNORE);
 #endif
     if (nb.snb.level == loc.level)
-      SetMultigridBoundarySameLevel(bdata_[bcolor_].recv[nb.bufid], nb, false, true, true);
+      SetMultigridBoundarySameLevel(bdata_[bcolor_].recv[nb.bufid],
+                                    nb, false, true, true);
     else if (nb.snb.level < loc.level)
       SetMultigridBoundaryFromCoarser(bdata_[bcolor_].recv[nb.bufid], nb, false, true);
     else
